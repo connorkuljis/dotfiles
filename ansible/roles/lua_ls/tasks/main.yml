@@ -6,12 +6,19 @@
 # lua-language-server-3.18.2-linux-x64.tar.gz), so we resolve the latest
 # linux-x64 asset URL via the GitHub API rather than a static URL.
 
+- name: Build GitHub API headers (use GH/GITHUB token if present)
+  ansible.builtin.set_fact:
+    lua_ls_headers: >-
+      {{ {'Accept': 'application/vnd.github+json'}
+         | combine({'Authorization': 'Bearer ' ~ gh_token} if gh_token | length > 0 else {}) }}
+  vars:
+    gh_token: "{{ lookup('env', 'GH_TOKEN') | default(lookup('env', 'GITHUB_TOKEN'), true) }}"
+
 - name: Query latest lua-language-server release for the linux-x64 asset
   ansible.builtin.uri:
     url: https://api.github.com/repos/LuaLS/lua-language-server/releases/latest
     return_content: true
-    headers:
-      Accept: application/vnd.github+json
+    headers: "{{ lua_ls_headers }}"
   register: lua_ls_release
   check_mode: false
 
