@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""df -- small CLI surface over the dotfiles monorepo.
+
+This is the stable, machine-actionable interface for humans *and* agents. Every
+verb is a discrete step over the declarative contract (manifest.yaml +
+profiles.yaml); `df validate` is the guardrail, and `--json` gives agents
+structured output instead of parsing prose.
+
+Verbs:
+  df list [--json]                 packages / tags / providers / profiles
+  df validate [--json]             static checks (schema, drift, collisions)
+  df plan --profile P [--json]     resolve selection + tool presence (no effects)
+  df link --profile P [args...]    validate, then bootstrap (link or copy)
+  df add-package NAME --tags a,b --provider X [--optional] [--tool T]
+                                   create config/NAME + append a manifest entry
+  df add-role PROVIDER             create ansible/roles/PROVIDER skeleton
+  df vars [--json]                 show role vars (tool versions, globals)
+  df set-var ROLE KEY VALUE        set a scalar role var (e.g. bump go_version)
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+try:
+    import yaml
+except ImportError:
+    sys.exit("error: PyYAML required (apt install python3-yaml | pip install pyyaml)")
+
+REPO = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, REPO)
+import validate  # noqa: E402
+
+MANIFEST = os.path.join(REPO, "manifest.yaml")
+PROFILES = os.path.join(REPO, "profiles.yaml")
+ROLES = os.path.join(REPO, "ansible", "roles")
+
+
+def load(path):
+    data, err = validate.load_yaml(path)
+    if err:
+        sys.exit(f"error: {err}")
+    return data
+
+
+def naive_present(name, spec):
+    """Presence model matching the Ansible role: only `external` packages are
+    gated on a pre-existing binary; managed providers are assumed installable."""
+    provider = spec.get("provider")
+    if provider != "external":
+        return True, None
+    tool = spec.get("tool", name)
+    return _which(tool) is not None, tool
+
+
+def _which(tool):
+    import shutil
+    found = shutil.which(tool)
+    if found:
+        return found
+    for d in ("~/.local/bin", "~/.cargo/bin", "~/go/bin", "/usr/local/bin"):
+        cand = os.path.join(os.path.expanduser(d), tool)
+        if os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return None
+
+
+# --------------------------------------------------------------------------- #
+# verbs
+# --------------------------------------------------------------------------- #
+def cmd_list(args):
+    m, p = load(MANIFEST), load(PROFILES)
+    data = {
+        "tags": m.get("tags", []),
+        "providers": sorted(validate.SPECIAL_PROVIDERS | validate.role_names(REPO)),
+        "packages": [{"name": k, **v} for k, v in m.get("packages", {}).items()],
+        "profiles": p.get("profiles", {}),
+        "hosts": p.get("hosts", {}),
+    }
+    if args.json:
+        print(json.dumps(data, indent=2))
+        return 0
+    print("tags:     ", ", ".join(data["tags"]))
+    print("providers:", ", ".join(data["providers"]))
+    print("profiles: ", ", ".join(data["profiles"]))
+    print()
+    print(f"{'package':<14}{'tags':<20}{'provider':<12}{'opt':<5}source")
+    for pk in data["packages"]:
+        print(f"{pk['name']:<14}{','.join(pk.get('tags', [])):<20}"
+              f"{pk.get('provider', ''):<12}{'yes' if pk.get('optional') else '':<5}"
+              f"{pk.get('source', '')}")
+    return 0
+
+
+def cmd_validate(args):
+    errors, warnings = validate.validate(REPO)
+    if args.json:
+        print(json.dumps({"ok": not errors, "errors": errors,
+                          "warnings": warnings}, indent=2))
+    else:
+        for w in warnings:
+            print(f"WARN  {w}")
+        for e in errors:
+            print(f"ERROR {e}")
+        print("OK" if not errors else f"INVALID: {len(errors)} error(s)")
+    return 1 if errors else 0
+
+
+def cmd_plan(args):
+    m, p = load(MANIFEST), load(PROFILES)
+    prof = (p.get("profiles") or {}).get(args.profile)
+    if prof is None:
+        sys.exit(f"error: unknown profile {args.profile!r} "
+                 f"(have: {', '.join(p.get('profiles', {}))})")
+    ptags = set(prof.get("tags", []))
+    entries = []
+    for name, spec in sorted(m.get("packages", {}).items()):
+        if not (set(spec.get("tags", [])) & ptags):
+            continue
+        present, tool = naive_present(name, spec)
+        entries.append({
+            "name": name,
+            "tags": spec.get("tags", []),
+            "provider": spec.get("provider"),
+            "tool": tool,
+            "optional": bool(spec.get("optional", False)),
+            "present": present,
+            "deployable": present,
+            "reason": None if present else f"tool missing: {tool}",
+        })
+    missing = [e["name"] for e in entries if not e["deployable"]]
+    data = {
+        "profile": args.profile,
+        "tags": sorted(ptags),
+        "packages": entries,
+        "summary": {
+            "selected": len(entries),
+            "deployable": sum(1 for e in entries if e["deployable"]),
+            "skipped": len(missing),
+            "missing": missing,
+        },
+    }
+    if args.json:
+        print(json.dumps(data, indent=2))
+        return 0
+    print(f"profile: {args.profile}  tags: {sorted(ptags)}")
+    print("-" * 60)
+    for e in entries:
+        state = "link" if e["deployable"] else "skip"
+        extra = "" if e["deployable"] else f"  ({e['reason']})"
+        print(f"[{state}] {e['name']:<12}{','.join(e['tags'])}{extra}")
+    s = data["summary"]
+    print("-" * 60)
+    print(f"selected: {s['selected']}  deployable: {s['deployable']}  "
+          f"skipped: {s['skipped']}")
+    return 0
+
+
+def cmd_link(args):
+    errors, _ = validate.validate(REPO)
+    if errors:
+        for e in errors:
+            print(f"ERROR {e}", file=sys.stderr)
+        print("refusing to link: manifest invalid (run `df validate`)", file=sys.stderr)
+        return 1
+    cmd = [sys.executable, os.path.join(REPO, "bootstrap.py"),
+           "--profile", args.profile] + list(args.rest)
+    return subprocess.call(cmd)
+
+
+def cmd_add_package(args):
+    m = load(MANIFEST)
+    if args.name in m.get("packages", {}):
+        sys.exit(f"error: package {args.name!r} already exists in manifest")
+    known = validate.SPECIAL_PROVIDERS | validate.role_names(REPO)
+    if args.provider not in known:
+        sys.exit(f"error: unknown provider {args.provider!r} "
+                 f"(known: {', '.join(sorted(known))})")
+    tags = [t.strip() for t in args.tags.split(",") if t.strip()]
+    if not tags:
+        sys.exit("error: --tags must be a comma-separated list")
+    bad = set(tags) - set(m.get("tags", []))
+    if bad:
+        sys.exit(f"error: tags outside closed set: {sorted(bad)}")
+    if args.provider == "external" and not args.optional:
+        sys.exit("error: provider 'external' requires --optional")
+
+    src = os.path.join(REPO, "config", args.name)
+    os.makedirs(src, exist_ok=True)
+
+    block = [f"\n  {args.name}:",
+             f"    source: config/{args.name}",
+             f"    tags: [{', '.join(tags)}]",
+             f"    provider: {args.provider}"]
+    if args.optional:
+        block.append("    optional: true")
+    if args.tool:
+        block.append(f"    tool: {args.tool}")
+    with open(MANIFEST, "a") as fh:
+        fh.write("\n".join(block) + "\n")
+
+    print(f"added config/{args.name}/ + manifest entry")
+    print("next: add files under config/%s/ mirroring $HOME, then `df validate`" % args.name)
+    errors, warnings = validate.validate(REPO)
+    for w in warnings:
+        print(f"WARN  {w}")
+    for e in errors:
+        print(f"ERROR {e}")
+    return 1 if errors else 0
+
+
+def cmd_add_role(args):
+    main = os.path.join(ROLES, args.provider, "tasks", "main.yml")
+    if os.path.exists(main):
+        sys.exit(f"error: {main} already exists")
+    os.makedirs(os.path.dirname(main), exist_ok=True)
+    with open(main, "w") as fh:
+        fh.write("---\n"
+                 f"# Role: {args.provider}\n"
+                 f"- name: Ensure {args.provider} is installed\n"
+                 "  ansible.builtin.debug:\n"
+                 f"    msg: \"TODO: implement the {args.provider} provider\"\n")
+    print(f"created ansible/roles/{args.provider}/tasks/main.yml")
+    print("next: add to ansible/playbook.yaml with a tag (before the stow role):")
+    print(f'    - {{ role: {args.provider}, tags: ["{args.provider}", "common"] }}')
+    print(f"then reference provider: {args.provider} from manifest.yaml packages.")
+    return 0
+
+
+def cmd_vars(args):
+    data = {}
+    if os.path.isdir(ROLES):
+        for role in sorted(os.listdir(ROLES)):
+            vf = os.path.join(ROLES, role, "vars", "main.yml")
+            if os.path.isfile(vf):
+                data[role] = load(vf)
+    if args.json:
+        print(json.dumps(data, indent=2))
+        return 0
+    for role, vals in data.items():
+        print(f"[{role}]")
+        for k, v in vals.items():
+            print(f"  {k}: {v}")
+    return 0
+
+
+def cmd_set_var(args):
+    vf = os.path.join(ROLES, args.role, "vars", "main.yml")
+    if not os.path.isfile(vf):
+        sys.exit(f"error: no vars file for role {args.role!r} ({vf})")
+    data = load(vf)
+    if args.key not in data:
+        sys.exit(f"error: key {args.key!r} not in {vf} "
+                 f"(have: {', '.join(data)})")
+    if isinstance(data[args.key], (list, dict)):
+        sys.exit(f"error: {args.key!r} is not a scalar; edit {vf} directly")
+    text = open(vf).read()
+    new, n = re.subn(rf"^(\s*){re.escape(args.key)}:.*$",
+                     rf'\1{args.key}: "{args.value}"', text, count=1, flags=re.M)
+    if not n:
+        sys.exit(f"error: could not locate {args.key!r} line in {vf}")
+    with open(vf, "w") as fh:
+        fh.write(new)
+    print(f"{args.role}.{args.key} = {args.value}")
+    print("next: `df validate` then deploy (e.g. `make <role>` / `make update-<tool>-tools`).")
+    return 0
+
+
+# --------------------------------------------------------------------------- #
+def build_parser():
+    ap = argparse.ArgumentParser(
+        prog="df", description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("list", help="show packages/tags/providers/profiles")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_list)
+
+    p = sub.add_parser("validate", help="static checks")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_validate)
+
+    p = sub.add_parser("plan", help="resolve a profile (no effects)")
+    p.add_argument("--profile", required=True)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_plan)
+
+    p = sub.add_parser("link", help="validate then bootstrap")
+    p.add_argument("--profile", required=True)
+    p.set_defaults(func=cmd_link, rest=[])
+
+    p = sub.add_parser("add-package", help="create config/<name> + manifest entry")
+    p.add_argument("name")
+    p.add_argument("--tags", required=True, help="comma-separated, from closed set")
+    p.add_argument("--provider", required=True)
+    p.add_argument("--optional", action="store_true")
+    p.add_argument("--tool", help="binary name if different from package name")
+    p.set_defaults(func=cmd_add_package)
+
+    p = sub.add_parser("add-role", help="create an ansible role skeleton")
+    p.add_argument("provider")
+    p.set_defaults(func=cmd_add_role)
+
+    p = sub.add_parser("vars", help="show role vars")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_vars)
+
+    p = sub.add_parser("set-var", help="set a scalar role var")
+    p.add_argument("role")
+    p.add_argument("key")
+    p.add_argument("value")
+    p.set_defaults(func=cmd_set_var)
+    return ap
+
+
+def main():
+    parser = build_parser()
+    args, extra = parser.parse_known_args()
+    if args.cmd == "link":
+        args.rest = extra
+    elif extra:
+        parser.error(f"unrecognized arguments: {' '.join(extra)}")
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

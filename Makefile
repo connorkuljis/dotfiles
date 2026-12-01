@@ -1,72 +1,76 @@
 SHELL := /bin/bash
-ACTIVATE = source ~/.venvs/ansible/bin/activate
 
-# IaC lives under ansible/. The repo root stays a portable dotfiles surface
-# (config/ + manifest.yaml + profiles.yaml + bootstrap.py) so it can be
-# cloned and bootstrapped without Ansible.
+# --- Ansible (IaC surface) --------------------------------------------------
+ACTIVATE = source ~/.venvs/ansible/bin/activate
 ANSIBLE_DIR := ansible
 export ANSIBLE_CONFIG := $(ANSIBLE_DIR)/ansible.cfg
-PLAYBOOK := $(ANSIBLE_DIR)/playbook.yaml
 INVENTORY := $(ANSIBLE_DIR)/inventory.ini
+PLAYBOOK := $(ANSIBLE_DIR)/playbook.yaml
+ANSIBLE_PLAY = $(ACTIVATE) && ansible-playbook -i $(INVENTORY) $(PLAYBOOK)
 
-# Default profile for the Ansible-free local linker (see profiles.yaml).
+# Default profile for the Ansible-free linker (see profiles.yaml).
 PROFILE ?= workstation
+ARGS ?=
 
-.PHONY: playbook common desktop all local update-tools update-rust-tools update-npm-tools
-.PHONY: update-go-tools
-.PHONY: packages stow rust go node neovim herdr bootstrap validate
+.PHONY: help validate list plan bootstrap all playbook common desktop local
+.PHONY: packages stow rust go node neovim herdr update-tools
+.PHONY: update-rust-tools update-npm-tools update-go-tools
 
-# Static checks: schema, closed tags, provider->role integrity, config/ drift,
-# per-profile target collisions, inventory/profile consistency.
+help:
+	@echo "dotfiles -- portable config + Ansible IaC"
+	@echo
+	@echo "Contract (no Ansible; also the agent interface):"
+	@echo "  make validate               static checks"
+	@echo "  make list                   packages / tags / providers / profiles"
+	@echo "  make plan PROFILE=server    resolve a profile (no effects)"
+	@echo "  make bootstrap PROFILE=..   validate + link into \$$HOME"
+	@echo "    ARGS='--dry-run' or ARGS='--copy --target /mnt/usb/home'"
+	@echo
+	@echo "Ansible (owned hosts):"
+	@echo "  make all | common | desktop | local"
+	@echo "  make packages|stow|rust|go|node|neovim|herdr"
+	@echo "  make update-tools"
+	@echo
+	@echo "Low-level CLI: ./df --help"
+
 validate:
-	./validate.py
-
-playbook: all
-
-# Level-1 hand-off: link dotfiles only, no Ansible.
-#   make bootstrap PROFILE=server ARGS="--dry-run"
-bootstrap: validate
-	./bootstrap.py --profile $(PROFILE) $(ARGS)
-
-# Run against only the current machine. `localhost` is configured for a local
-# connection in ansible/inventory.ini. Pass extra args via ARGS, e.g.
-# `make local ARGS="--tags stow"`.
-local:
-	$(ACTIVATE) && ansible-playbook -i $(INVENTORY) $(PLAYBOOK) --limit localhost $(ARGS)
-
-# Baseline roles (everything except desktop GUI apps)
-common:
-	$(ACTIVATE) && ansible-playbook -i $(INVENTORY) $(PLAYBOOK) --tags common
-
-desktop:
-	$(ACTIVATE) && ansible-playbook -i $(INVENTORY) $(PLAYBOOK) --tags desktop
+	./df validate
+list:
+	./df list
+plan:
+	./df plan --profile $(PROFILE) $(ARGS)
+bootstrap:
+	./df link --profile $(PROFILE) $(ARGS)
 
 all:
-	$(ACTIVATE) && ansible-playbook -i $(INVENTORY) $(PLAYBOOK)
+	$(ANSIBLE_PLAY)
+playbook: all
+common:
+	$(ANSIBLE_PLAY) --tags common
+desktop:
+	$(ANSIBLE_PLAY) --tags desktop
+local:
+	$(ANSIBLE_PLAY) --limit localhost $(ARGS)
 
-# Individual roles (each is independently runnable via its tag)
 packages:
-	$(ACTIVATE) && ansible-playbook -i $(INVENTORY) $(PLAYBOOK) --tags packages
+	$(ANSIBLE_PLAY) --tags packages
 stow:
-	$(ACTIVATE) && ansible-playbook -i $(INVENTORY) $(PLAYBOOK) --tags stow
+	$(ANSIBLE_PLAY) --tags stow
 rust:
-	$(ACTIVATE) && ansible-playbook -i $(INVENTORY) $(PLAYBOOK) --tags rust
+	$(ANSIBLE_PLAY) --tags rust
 go:
-	$(ACTIVATE) && ansible-playbook -i $(INVENTORY) $(PLAYBOOK) --tags go
+	$(ANSIBLE_PLAY) --tags go
 node:
-	$(ACTIVATE) && ansible-playbook -i $(INVENTORY) $(PLAYBOOK) --tags node
+	$(ANSIBLE_PLAY) --tags node
 neovim:
-	$(ACTIVATE) && ansible-playbook -i $(INVENTORY) $(PLAYBOOK) --tags neovim
+	$(ANSIBLE_PLAY) --tags neovim
 herdr:
-	$(ACTIVATE) && ansible-playbook -i $(INVENTORY) $(PLAYBOOK) --tags herdr
+	$(ANSIBLE_PLAY) --tags herdr
 
-# Force refresh of language toolchains (canary-gated, skipped by default)
 update-rust-tools:
-	$(ACTIVATE) && ansible-playbook -i $(INVENTORY) $(PLAYBOOK) --tags rust --extra-vars update_rust_tools=true
+	$(ANSIBLE_PLAY) --tags rust --extra-vars update_rust_tools=true
 update-npm-tools:
-	$(ACTIVATE) && ansible-playbook -i $(INVENTORY) $(PLAYBOOK) --tags node --extra-vars update_npm_tools=true
+	$(ANSIBLE_PLAY) --tags node --extra-vars update_npm_tools=true
 update-go-tools:
-	$(ACTIVATE) && ansible-playbook -i $(INVENTORY) $(PLAYBOOK) --tags go --extra-vars update_go_tools=true
-
-# Refresh all language toolchains at once
+	$(ANSIBLE_PLAY) --tags go --extra-vars update_go_tools=true
 update-tools: update-rust-tools update-npm-tools update-go-tools

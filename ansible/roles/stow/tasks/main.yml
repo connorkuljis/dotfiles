@@ -35,7 +35,7 @@
   become: false
 
 - name: Sync config payload into dotfiles store (only changed files)
-  ansible.builtin.synchronize:
+  ansible.posix.synchronize:
     src: "{{ dotfiles_repo_root }}/config/"
     dest: "{{ dotfiles_home }}/.local/share/dotfiles/"
     delete: yes

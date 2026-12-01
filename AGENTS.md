@@ -94,8 +94,60 @@ package's `tags` with the profile's tags.
   path (stow would abort);
 - profile/inventory consistency — every `dotfiles_profile` value exists.
 
-Exit code is non-zero on errors (warnings allowed). `make bootstrap` depends on
-`validate`, so the hand-off path always checks the contract first.
+Exit code is non-zero on errors (warnings allowed). `make validate` /
+`./df validate` is the guardrail; `make bootstrap` (via `./df link`) validates
+before any file is touched.
+
+# CLI (`df`) -- the agent interface
+
+`./df` is a small, stable surface over the contract. It is the interface both
+humans and autonomous agents drive; `--json` gives structured output.
+
+| Verb | Purpose |
+| --- | --- |
+| `df list [--json]` | packages / tags / providers / profiles |
+| `df validate [--json]` | static checks (same as `validate.py`) |
+| `df plan --profile P [--json]` | resolve a profile + tool presence (no effects) |
+| `df link --profile P [args]` | validate, then bootstrap (link/copy) |
+| `df add-package NAME --tags a,b --provider X [--optional] [--tool T]` | create `config/NAME/` + append manifest entry |
+| `df add-role PROVIDER` | create `ansible/roles/PROVIDER` skeleton |
+| `df vars [--json]` | show role vars (tool versions, globals) |
+| `df set-var ROLE KEY VALUE` | set a scalar role var (e.g. bump `go_version`) |
+
+`make` is a thin convenience layer over these (`make validate|list|plan|bootstrap`)
+plus the Ansible targets. Prefer `df` when scripting or acting agentically.
+
+# Agent workflows
+
+Each flow funnels through `df validate`, which is what makes autonomous edits
+safe: the agent gets machine-actionable errors instead of silently corrupting
+the contract.
+
+- **Provision a new config (+ infra)**:
+  1. `./df add-package NAME --tags base,dev --provider <role|external>` (creates
+     `config/NAME/` and appends the manifest entry).
+  2. Add files under `config/NAME/` mirroring `$HOME`.
+  3. For a new provider: `./df add-role PROVIDER`, implement its tasks, and add
+     it to `ansible/playbook.yaml` (before `stow`).
+  4. `./df validate` -> `./df plan --profile P --json` -> `./df link --profile P --dry-run`.
+- **Update a tool version**: `./df vars` -> `./df set-var ROLE KEY VALUE` ->
+  `./df validate` -> deploy (`make ROLE` or `make update-<lang>-tools`).
+- **Update a dotfile for a request**: edit `config/<pkg>/...` -> `./df validate`
+  -> `./df plan --profile P --json` (sanity-check selection) -> `./df link
+  --profile P --dry-run` -> apply.
+
+All `df` mutating verbs fail closed on an invalid manifest and print the next
+step. `--json` output is stable enough for an agent to parse.
+
+# CI & pre-commit
+
+- **CI** (`.github/workflows/ci.yml`): `validate` job runs `./validate.py` and
+  `./df validate --json`; `ansible-syntax` job installs
+  `ansible/requirements.txt` and runs `ansible-playbook --syntax-check` (the
+  `stow` role uses `ansible.posix.synchronize`, so `ansible.posix` is required).
+- **pre-commit** (`.pre-commit-config.yaml`): `check-yaml`, whitespace/EOF
+  fixers (YAML only), and a local `validate-manifest` hook. Enable with
+  `pip install pre-commit && pre-commit install`.
 
 # Stow store vs. repo source (important invariant)
 

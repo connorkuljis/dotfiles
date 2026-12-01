@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+jobs:
+  validate:
+    name: contract validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - run: pip install pyyaml
+      - name: validate manifest + profiles
+        run: ./validate.py
+      - name: CLI validate (json)
+        run: ./df validate --json
+
+  ansible-syntax:
+    name: ansible syntax-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: install ansible (includes ansible.posix)
+        run: pip install -r ansible/requirements.txt pyyaml
+      - name: syntax-check
+        env:
+          ANSIBLE_CONFIG: ansible/ansible.cfg
+        run: ansible-playbook -i ansible/inventory.ini ansible/playbook.yaml --syntax-check
