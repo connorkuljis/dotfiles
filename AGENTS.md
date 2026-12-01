@@ -64,7 +64,7 @@ that installs/remediates software lives under `ansible/`.
 - `source` — the `config/<pkg>` tree whose layout mirrors `$HOME`.
 - `tags` — which capability tags select it (`base`, `dev`, `desktop`, `media`).
 - `provider` — where the *tool* comes from: `distro`, `packages`, `rust`, `go`,
-  `node`, `neovim`, `lua_ls`, `herdr`, `self` (ships its own binaries), or
+  `node`, `neovim`, `herdr`, `self` (ships its own binaries), or
   `external` (not installed by this repo; expected to pre-exist).
 - `optional` — for `external` packages, link only when the tool is present.
 - `tool` — binary name when it differs from the package name (e.g. `beets` -> `beet`).
@@ -229,7 +229,6 @@ exist before their configs are linked.
 - `go` - Go toolchain and `go install`-based CLI tools (lazygit, fzf, gopls).
 - `node` - nvm, npm globals (language servers, pi coding agent).
 - `neovim` - Neovim (nightly-capable) installed via a dedicated channel var.
-- `lua_ls` - lua-language-server.
 - `herdr` - user-local Herdr binary.
 - `desktop` - GUI/desktop applications (separate from the `common` baseline).
 
@@ -244,5 +243,5 @@ The `pi` package tracks `~/.pi/agent/settings.json` (non-secret config only);
 `config/pi/.pi/agent/auth.json` and `config/pi/.pi/agent/sessions/` are
 gitignored and never committed.
 
-Note: `config/scripts/.local/bin/lua-language-server` is a stale shim that
-shadows the role-installed binary; it should be removed (tracked separately).
+Note: lua-language-server provisioning (`roles/lua_ls`) was removed for now;
+re-add the role (and a `lua_ls` provider entry) when needed.

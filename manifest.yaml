@@ -37,7 +37,6 @@ defaults:
 #   go       -> roles/go     (go install)
 #   node     -> roles/node   (nvm + npm globals, e.g. pi)
 #   neovim   -> roles/neovim
-#   lua_ls   -> roles/lua_ls
 #   herdr    -> roles/herdr
 #   self     -> the package ships its own executables (scripts/)
 #   external -> NOT installed by this repo; expected to pre-exist, so the

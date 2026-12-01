@@ -10,7 +10,6 @@
     - { role: go, tags: ["go", "common"] }
     - { role: node, tags: ["node", "common"] }
     - { role: neovim, tags: ["neovim", "common"] }
-    - { role: lua_ls, tags: ["lua_ls", "common"] }
     - { role: herdr, tags: ["herdr", "common"] }
     # Stow consumes manifest.yaml + profiles.yaml; selects by host profile.
     - { role: stow, tags: ["stow", "common"] }
