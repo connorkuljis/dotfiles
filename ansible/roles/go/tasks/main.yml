@@ -41,12 +41,14 @@
   when: distro_fzf_check.stat.exists
 # --- End legacy --------------------------------------------------------------
 
-- name: Install Go toolchain
+- name: Install or upgrade Go toolchain to {{ go_version }}
   ansible.builtin.unarchive:
     src: "https://go.dev/dl/go{{ go_version }}.linux-amd64.tar.gz"
     dest: /usr/local
     remote_src: yes
-  when: go_check.rc != 0
+  when: >-
+    (go_check.rc | default(1)) != 0
+    or go_version not in (go_check.stdout | default(''))
   become: true
 
 # Canary: presence of the first go_tools binary implies the batch was run.

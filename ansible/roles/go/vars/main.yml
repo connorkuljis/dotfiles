@@ -1,6 +1,6 @@
 ---
 # Go toolchain version to install (https://go.dev/dl/).
-go_version: "1.24.4"
+go_version: "1.27.4"
 
 # Go-based CLI tools installed via `go install <pkg>@latest`.
 # These are distro-independent, so they cover tools that may be absent from
