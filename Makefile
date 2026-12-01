@@ -3,7 +3,7 @@ ACTIVATE = source ~/.venvs/ansible/bin/activate
 
 .PHONY: playbook common desktop all local update-tools update-rust-tools update-npm-tools
 .PHONY: update-go-tools
-.PHONY: packages stow rust go node neovim
+.PHONY: packages stow rust go node neovim herdr
 
 playbook: all
 
@@ -36,6 +36,8 @@ node:
 	$(ACTIVATE) && ansible-playbook -i inventory.ini playbook.yaml --tags node
 neovim:
 	$(ACTIVATE) && ansible-playbook -i inventory.ini playbook.yaml --tags neovim
+herdr:
+	$(ACTIVATE) && ansible-playbook -i inventory.ini playbook.yaml --tags herdr
 
 # Force refresh of language toolchains (canary-gated, skipped by default)
 update-rust-tools:

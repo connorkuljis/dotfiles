@@ -1,0 +1,58 @@
+---
+- name: Fetch latest Herdr release manifest
+  ansible.builtin.uri:
+    url: https://herdr.dev/latest.json
+    return_content: true
+  register: herdr_manifest
+  check_mode: false
+  become: false
+
+- name: Determine account for user-local Herdr installation
+  ansible.builtin.set_fact:
+    herdr_user: >-
+      {{ ansible_env['SUDO_USER']
+         | default(ansible_user | default(lookup('env', 'USER')), true) }}
+
+- name: Resolve Herdr user's home directory
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ herdr_user }}"
+  register: herdr_passwd
+
+- name: Set Herdr user's home directory
+  ansible.builtin.set_fact:
+    herdr_home: "{{ herdr_passwd.ansible_facts.getent_passwd[herdr_user][4] }}"
+
+- name: Determine Herdr release target
+  ansible.builtin.set_fact:
+    herdr_target: "linux-{{ ansible_facts['architecture'] }}"
+
+- name: Validate Herdr release target
+  ansible.builtin.assert:
+    that:
+      - herdr_target in herdr_manifest.json.assets
+      - herdr_target in herdr_manifest.json.sha256
+    fail_msg: >-
+      Herdr does not publish a binary for {{ herdr_target }}.
+      Supported targets: {{ herdr_manifest.json.assets.keys() | list | join(', ') }}
+
+- name: Set Herdr release details
+  ansible.builtin.set_fact:
+    herdr_url: "{{ herdr_manifest.json.assets[herdr_target] }}"
+    herdr_checksum: "{{ herdr_manifest.json.sha256[herdr_target] }}"
+    herdr_version: "{{ herdr_manifest.json.version }}"
+
+- name: Ensure user-local binary directory exists
+  ansible.builtin.file:
+    path: "{{ herdr_home }}/.local/bin"
+    state: directory
+    mode: '0755'
+  become: false
+
+- name: Install Herdr {{ herdr_version }}
+  ansible.builtin.get_url:
+    url: "{{ herdr_url }}"
+    dest: "{{ herdr_home }}/.local/bin/herdr"
+    checksum: "sha256:{{ herdr_checksum }}"
+    mode: '0755'
+  become: false

@@ -1,21 +1,43 @@
 ---
-- name: Ensure dotfiles directory exists
+# Stow consumes the L1 contract (manifest.yaml) + flat profiles
+# (profiles.yaml) instead of discovering packages with `find`.
+#
+# Selection is by profile tag intersection. `external` packages are linked
+# only when their tool is present (the "config without tool" guard). This role
+# runs *after* the provider roles, so managed tools (nvim, yazi, pi, ...)
+# exist before their configs are linked.
+
+- name: Load dotfiles manifest
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/manifest.yaml"
+    name: dotfiles_manifest
+
+- name: Load dotfiles profiles
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/profiles.yaml"
+    name: dotfiles_profiles
+
+- name: Resolve tags for the host's profile
+  ansible.builtin.set_fact:
+    dotfiles_profile_tags: "{{ dotfiles_profiles.profiles[dotfiles_profile].tags }}"
+
+- name: Ensure dotfiles store directory exists
   ansible.builtin.file:
-    path: "{{ lookup('env', 'HOME') }}/.local/share/dotfiles"
+    path: "{{ dotfiles_home }}/.local/share/dotfiles"
     state: directory
   become: false
 
 - name: Ensure local bin directory exists
   ansible.builtin.file:
-    path: "{{ lookup('env', 'HOME') }}/.local/bin"
+    path: "{{ dotfiles_home }}/.local/bin"
     state: directory
     mode: '0755'
   become: false
 
-- name: Copy dotfiles directory (only changed files)
+- name: Sync config payload into dotfiles store (only changed files)
   ansible.builtin.synchronize:
-    src: "{{ playbook_dir }}/dotfiles/"
-    dest: "{{ lookup('env', 'HOME') }}/.local/share/dotfiles/"
+    src: "{{ playbook_dir }}/config/"
+    dest: "{{ dotfiles_home }}/.local/share/dotfiles/"
     delete: yes
     recursive: yes
     times: yes
@@ -25,13 +47,63 @@
   become: false
   register: dotfiles_sync
 
-- name: Stow all packages
-  ansible.builtin.shell:
-    cmd: |
-      cd "{{ lookup('env', 'HOME') }}/.local/share/dotfiles"
-      for dir in */; do
-        stow --verbose --restow --no-folding -t {{ lookup('env', 'HOME') }} "${dir%/}"
-      done
+# --- Select packages for this host's profile (the manifest grid) ------------
+- name: Select packages whose tags intersect the profile
+  ansible.builtin.set_fact:
+    dotfiles_selected: "{{ dotfiles_selected | default([]) + [item.key] }}"
+    dotfiles_providers: >-
+      {{ dotfiles_providers | default({}) | combine({item.key: item.value.provider}) }}
+    dotfiles_tools: >-
+      {{ dotfiles_tools | default({}) | combine({item.key: (item.value.tool | default(item.key))}) }}
+  loop: "{{ dotfiles_manifest.packages | dict2items }}"
+  when: item.value.tags | intersect(dotfiles_profile_tags) | length > 0
+
+# --- Tool gating: only `external` packages assume a pre-existing binary -----
+- name: Probe external tools on PATH
+  ansible.builtin.shell: >-
+    command -v {{ dotfiles_tools[item] }} >/dev/null 2>&1 && echo present || echo absent
+  args:
+    executable: /bin/bash
+  environment:
+    PATH: "{{ dotfiles_probe_path }}"
+  loop: "{{ dotfiles_selected | default([]) }}"
+  when: dotfiles_providers[item] == 'external'
+  register: dotfiles_external_probe
+  changed_when: false
+
+- name: Collect external packages whose tool is absent
+  ansible.builtin.set_fact:
+    dotfiles_absent: "{{ dotfiles_absent | default([]) + [item.item] }}"
+  loop: "{{ (dotfiles_external_probe | default({'results': []})).results }}"
+  when:
+    - not (item.skipped | default(false))
+    - "'present' not in (item.stdout | default(''))"
+
+- name: Compute the final stow set
+  ansible.builtin.set_fact:
+    dotfiles_stow: >-
+      {{ (dotfiles_selected | default([]))
+         | difference(dotfiles_absent | default([])) | sort }}
+
+- name: Report external packages skipped for absent tools
+  ansible.builtin.debug:
+    msg: "Skipping config for absent tool(s): {{ dotfiles_absent | join(', ') }}"
+  when: (dotfiles_absent | default([])) | length > 0
+
+- name: Stow each selected package
+  ansible.builtin.command: >-
+    stow
+    --verbose
+    --no-folding
+    --dir {{ dotfiles_home }}/.local/share/dotfiles
+    --target {{ dotfiles_home }}
+    {{ item }}
   register: stow_result
-  changed_when: "'LINK' in stow_result.stdout"
+  changed_when: "'LINK' in (stow_result.stdout ~ stow_result.stderr)"
+  failed_when: >-
+    stow_result.rc != 0
+    or 'WARNING!' in (stow_result.stdout ~ stow_result.stderr)
+    or 'conflict' in (stow_result.stdout ~ stow_result.stderr)
+    or 'All operations aborted' in (stow_result.stdout ~ stow_result.stderr)
+  loop: "{{ dotfiles_stow }}"
   become: false

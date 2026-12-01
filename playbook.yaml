@@ -4,11 +4,14 @@
     ansible_python_interpreter: auto_silent
   become: true
   roles:
+    # Providers first: ensure tools exist before their configs are linked.
     - { role: packages, tags: ["packages", "common"] }
-    - { role: stow, tags: ["stow", "common"] }
     - { role: rust, tags: ["rust", "common"] }
     - { role: go, tags: ["go", "common"] }
     - { role: node, tags: ["node", "common"] }
     - { role: neovim, tags: ["neovim", "common"] }
     - { role: lua_ls, tags: ["lua_ls", "common"] }
+    - { role: herdr, tags: ["herdr", "common"] }
+    # Stow consumes manifest.yaml + profiles.yaml; selects by host profile.
+    - { role: stow, tags: ["stow", "common"] }
     - { role: desktop, tags: ["desktop"] }

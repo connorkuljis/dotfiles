@@ -1,0 +1,14 @@
+---
+# Defaults for the stow role. `dotfiles_profile` is a role default (lowest
+# precedence) so a per-host `dotfiles_profile=...` in inventory wins.
+dotfiles_profile: workstation
+
+# Home directory of the (non-root) user whose dotfiles are managed.
+dotfiles_home: "{{ lookup('env', 'HOME') }}"
+
+# PATH used to probe `external` provider tools, augmented with common
+# user-local toolchain dirs that only appear in an interactive login shell.
+dotfiles_probe_path: >-
+  {{ ansible_env.PATH | default('/usr/local/bin:/usr/bin:/bin') }}:{{
+  dotfiles_home }}/.local/bin:{{ dotfiles_home }}/.cargo/bin:{{
+  dotfiles_home }}/go/bin:/usr/local/go/bin

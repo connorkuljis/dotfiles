@@ -15,10 +15,9 @@
 # A package is linked for a host when its tags intersect the host's profile
 # tags, AND (optional is true OR the tool is present).
 #
-# `source` is the existing `dotfiles/<pkg>/` tree, whose layout already
-# mirrors $HOME (e.g. dotfiles/nvim/.config/nvim -> ~/.config/nvim). Keeping
-# `source` pointed at the current layout means this file changes nothing on
-# disk or in the running playbook.
+# `source` is the `config/<pkg>/` tree, whose layout already mirrors $HOME
+# (e.g. config/nvim/.config/nvim -> ~/.config/nvim). It is synced into
+# ~/.local/share/dotfiles and stowed from there by the stow role.
 # ---------------------------------------------------------------------------
 version: 1
 
@@ -47,87 +46,88 @@ packages:
 
   # --- base: shell, terminal multiplexers, misc scripts -------------------
   bash:
-    source: dotfiles/bash
+    source: config/bash
     tags: [base]
     provider: distro
 
   tmux:
-    source: dotfiles/tmux
+    source: config/tmux
     tags: [base]
     provider: packages
 
   zellij:
-    source: dotfiles/zellij
+    source: config/zellij
     tags: [base]
     provider: external
     optional: true
 
   scripts:
-    source: dotfiles/scripts
+    source: config/scripts
     tags: [base]
     provider: self
 
   systemd:
-    source: dotfiles/systemd
+    source: config/systemd
     tags: [base]
     provider: self
 
   vim:
-    source: dotfiles/vim
+    source: config/vim
     tags: [base]
-    provider: distro
+    provider: external
+    optional: true
 
   # --- dev: editor + language tooling -------------------------------------
   nvim:
-    source: dotfiles/nvim
+    source: config/nvim
     tags: [base, dev]
     provider: neovim
 
   yazi:
-    source: dotfiles/yazi
+    source: config/yazi
     tags: [base, dev]
     provider: rust
 
   pi:
-    source: dotfiles/pi
+    source: config/pi
     tags: [base, dev]
     provider: node
 
   # --- desktop: GUI-only configs (skip on headless hosts) -----------------
   alacritty:
-    source: dotfiles/alacritty
+    source: config/alacritty
     tags: [desktop]
     provider: external
     optional: true
 
   ghostty:
-    source: dotfiles/ghostty
+    source: config/ghostty
     tags: [desktop]
     provider: external
     optional: true
 
   # --- media --------------------------------------------------------------
   mpv:
-    source: dotfiles/mpv
+    source: config/mpv
     tags: [desktop, media]
     provider: external
     optional: true
 
   beets:
-    source: dotfiles/beets
+    source: config/beets
     tags: [media]
     provider: external
     optional: true
     tool: beet
 
   yt-dlp:
-    source: dotfiles/yt-dlp
+    source: config/yt-dlp
     tags: [media]
     provider: external
     optional: true
 
   gallery-dl:
-    source: dotfiles/gallery-dl
+    source: config/gallery-dl
     tags: [media]
     provider: external
     optional: true
