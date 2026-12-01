@@ -1,0 +1,132 @@
+# ---------------------------------------------------------------------------
+# manifest.yaml -- L1 tool -> configuration mapping contract.
+#
+# Draft (feature/l1-manifest). Purely additive: no role, playbook or file
+# layout changes yet. Consumers (bootstrap.sh / roles/stow) will read this
+# later, side-by-side with the current `find`-based stow role.
+#
+# Model (flat, no inheritance):
+#   host    -> 1 profile            (profiles.yaml)
+#   profile -> N tags               (flat list, copy-paste allowed)
+#   package -> N tags               (the grid below)
+#   package -> 1 provider           (where the *tool* comes from)
+#   package -> 1 source tree        (mirrors $HOME, stow convention)
+#
+# A package is linked for a host when its tags intersect the host's profile
+# tags, AND (optional is true OR the tool is present).
+#
+# `source` is the existing `dotfiles/<pkg>/` tree, whose layout already
+# mirrors $HOME (e.g. dotfiles/nvim/.config/nvim -> ~/.config/nvim). Keeping
+# `source` pointed at the current layout means this file changes nothing on
+# disk or in the running playbook.
+# ---------------------------------------------------------------------------
+version: 1
+
+# Closed tag vocabulary. Keep small and reviewed; additions are a decision,
+# not a convenience. A profile may only use tags from this list.
+tags: [base, dev, desktop, media]
+
+# Default destination root. Package trees are stowed relative to this, exactly
+# like `stow --target "$HOME"`.
+defaults:
+  target: "~"
+
+# Provider vocabulary maps to the mechanism that installs the tool:
+#   distro   -> already present on every target (e.g. bash, vim via base OS)
+#   packages -> roles/packages (distro package list)
+#   rust     -> roles/rust   (cargo-binstall)
+#   go       -> roles/go     (go install)
+#   node     -> roles/node   (nvm + npm globals, e.g. pi)
+#   neovim   -> roles/neovim
+#   lua_ls   -> roles/lua_ls
+#   herdr    -> roles/herdr
+#   self     -> the package ships its own executables (scripts/)
+#   external -> NOT installed by this repo; expected to pre-exist, so the
+#               package must be `optional: true` (skipped if tool absent).
+packages:
+
+  # --- base: shell, terminal multiplexers, misc scripts -------------------
+  bash:
+    source: dotfiles/bash
+    tags: [base]
+    provider: distro
+
+  tmux:
+    source: dotfiles/tmux
+    tags: [base]
+    provider: packages
+
+  zellij:
+    source: dotfiles/zellij
+    tags: [base]
+    provider: external
+    optional: true
+
+  scripts:
+    source: dotfiles/scripts
+    tags: [base]
+    provider: self
+
+  systemd:
+    source: dotfiles/systemd
+    tags: [base]
+    provider: self
+
+  vim:
+    source: dotfiles/vim
+    tags: [base]
+    provider: distro
+
+  # --- dev: editor + language tooling -------------------------------------
+  nvim:
+    source: dotfiles/nvim
+    tags: [base, dev]
+    provider: neovim
+
+  yazi:
+    source: dotfiles/yazi
+    tags: [base, dev]
+    provider: rust
+
+  pi:
+    source: dotfiles/pi
+    tags: [base, dev]
+    provider: node
+
+  # --- desktop: GUI-only configs (skip on headless hosts) -----------------
+  alacritty:
+    source: dotfiles/alacritty
+    tags: [desktop]
+    provider: external
+    optional: true
+
+  ghostty:
+    source: dotfiles/ghostty
+    tags: [desktop]
+    provider: external
+    optional: true
+
+  # --- media --------------------------------------------------------------
+  mpv:
+    source: dotfiles/mpv
+    tags: [desktop, media]
+    provider: external
+    optional: true
+
+  beets:
+    source: dotfiles/beets
+    tags: [media]
+    provider: external
+    optional: true
+
+  yt-dlp:
+    source: dotfiles/yt-dlp
+    tags: [media]
+    provider: external
+    optional: true
+
+  gallery-dl:
+    source: dotfiles/gallery-dl
+    tags: [media]
+    provider: external
+    optional: true

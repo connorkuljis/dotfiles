@@ -1,0 +1,33 @@
+# ---------------------------------------------------------------------------
+# profiles.yaml -- flat host capability sets (no inheritance).
+#
+# A profile is just a list of tags (see the `tags` vocabulary in manifest.yaml).
+# "Client is a superset of server" is expressed by listing more tags here --
+# a little copy-paste is intentional and keeps the model trivial to read.
+#
+# Draft (feature/l1-manifest). Not wired into the playbook yet.
+# ---------------------------------------------------------------------------
+version: 1
+
+profiles:
+  # Headless: shell, multiplexers, scripts, editor + language tooling.
+  server:
+    tags: [base, dev]
+
+  # Superset: everything the server has, plus GUI terminals and media.
+  workstation:
+    tags: [base, dev, desktop, media]
+
+  # Level-1 hand-off bundle (USB / shared host, no Ansible): no GUI, and no
+  # provider-driven install expected -- only the packages whose tools the
+  # target already has (or that ship their own executables, provider: self).
+  usb:
+    tags: [base, dev]
+
+# Illustrative host -> profile map. Left here as documentation of intent;
+# wiring this into inventory is a later step. Current inventory.ini still
+# drives Ansible by hostname.
+hosts:
+  danielle: server
+  haerin: workstation
+  hanni: workstation
