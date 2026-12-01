@@ -3,6 +3,10 @@
 # precedence) so a per-host `dotfiles_profile=...` in inventory wins.
 dotfiles_profile: workstation
 
+# Repo root (the playbook lives in ansible/, so its dirname is the repo root).
+# Holds the portable surface: manifest.yaml, profiles.yaml, config/.
+dotfiles_repo_root: "{{ playbook_dir | dirname }}"
+
 # Home directory of the (non-root) user whose dotfiles are managed.
 dotfiles_home: "{{ lookup('env', 'HOME') }}"
 

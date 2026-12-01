@@ -9,12 +9,12 @@
 
 - name: Load dotfiles manifest
   ansible.builtin.include_vars:
-    file: "{{ playbook_dir }}/manifest.yaml"
+    file: "{{ dotfiles_repo_root }}/manifest.yaml"
     name: dotfiles_manifest
 
 - name: Load dotfiles profiles
   ansible.builtin.include_vars:
-    file: "{{ playbook_dir }}/profiles.yaml"
+    file: "{{ dotfiles_repo_root }}/profiles.yaml"
     name: dotfiles_profiles
 
 - name: Resolve tags for the host's profile
@@ -36,7 +36,7 @@
 
 - name: Sync config payload into dotfiles store (only changed files)
   ansible.builtin.synchronize:
-    src: "{{ playbook_dir }}/config/"
+    src: "{{ dotfiles_repo_root }}/config/"
     dest: "{{ dotfiles_home }}/.local/share/dotfiles/"
     delete: yes
     recursive: yes
