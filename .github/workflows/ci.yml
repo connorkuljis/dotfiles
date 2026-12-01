@@ -10,8 +10,8 @@ jobs:
     name: contract validation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           # Pin: ansible==13.* does not yet support the newest Python.
           python-version: "3.13"
@@ -25,8 +25,8 @@ jobs:
     name: ansible syntax-check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           # ansible-core/ansible 13.* targets <=3.13; 3.15 breaks its imports.
           python-version: "3.13"
