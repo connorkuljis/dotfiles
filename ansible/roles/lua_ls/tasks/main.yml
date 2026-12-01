@@ -13,6 +13,7 @@
     headers:
       Accept: application/vnd.github+json
   register: lua_ls_release
+  check_mode: false
 
 - name: Resolve linux-x64 asset URL
   ansible.builtin.set_fact:
