@@ -79,6 +79,24 @@ A host's profile is chosen in `ansible/inventory.ini` via `dotfiles_profile=...`
 (e.g. `danielle dotfiles_profile=server`). Selection is the intersection of the
 package's `tags` with the profile's tags.
 
+# Validating the contract
+
+`make validate` (or `./validate.py`) runs static checks with no side effects:
+
+- schema/shape of `manifest.yaml` + `profiles.yaml`, including duplicate YAML
+  keys (which PyYAML would otherwise silently collapse);
+- closed tag vocabulary and **referential integrity** — every `provider` must be
+  `distro`/`self`/`external` or a real role under `ansible/roles/`;
+- `external` packages must be `optional: true`;
+- filesystem drift — every `config/<dir>` is in the manifest, and every manifest
+  `source` exists;
+- **per-profile target collisions** — two packages mapping the same `$HOME`
+  path (stow would abort);
+- profile/inventory consistency — every `dotfiles_profile` value exists.
+
+Exit code is non-zero on errors (warnings allowed). `make bootstrap` depends on
+`validate`, so the hand-off path always checks the contract first.
+
 # Stow store vs. repo source (important invariant)
 
 Do not conflate these two paths:

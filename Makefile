@@ -14,13 +14,18 @@ PROFILE ?= workstation
 
 .PHONY: playbook common desktop all local update-tools update-rust-tools update-npm-tools
 .PHONY: update-go-tools
-.PHONY: packages stow rust go node neovim herdr bootstrap
+.PHONY: packages stow rust go node neovim herdr bootstrap validate
+
+# Static checks: schema, closed tags, provider->role integrity, config/ drift,
+# per-profile target collisions, inventory/profile consistency.
+validate:
+	./validate.py
 
 playbook: all
 
 # Level-1 hand-off: link dotfiles only, no Ansible.
 #   make bootstrap PROFILE=server ARGS="--dry-run"
-bootstrap:
+bootstrap: validate
 	./bootstrap.py --profile $(PROFILE) $(ARGS)
 
 # Run against only the current machine. `localhost` is configured for a local
