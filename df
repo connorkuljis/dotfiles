@@ -24,11 +24,6 @@ import re
 import subprocess
 import sys
 
-try:
-    import yaml
-except ImportError:
-    sys.exit("error: PyYAML required (apt install python3-yaml | pip install pyyaml)")
-
 REPO = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, REPO)
 import validate  # noqa: E402

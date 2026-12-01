@@ -19,6 +19,7 @@ Usage: ./validate.py [--repo-root DIR]
 import argparse
 import os
 import sys
+from typing import Any
 
 try:
     import yaml
@@ -48,8 +49,8 @@ UniqueKeyLoader.add_constructor(
     yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _no_dup_mapping)
 
 
-def load_yaml(path):
-    """Return (data, error_message)."""
+def load_yaml(path: str) -> tuple[Any, str | None]:
+    """Return (data, error_message); data is None only when error is set."""
     try:
         with open(path) as fh:
             return yaml.load(fh, Loader=UniqueKeyLoader), None
