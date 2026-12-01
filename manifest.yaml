@@ -118,6 +118,7 @@ packages:
     tags: [media]
     provider: external
     optional: true
+    tool: beet
 
   yt-dlp:
     source: dotfiles/yt-dlp
