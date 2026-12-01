@@ -12,5 +12,5 @@ venv/
 .DS_Store
 
 # pi agent secrets (never commit)
-dotfiles/pi/.pi/agent/auth.json
-dotfiles/pi/.pi/agent/sessions/
+config/pi/.pi/agent/auth.json
+config/pi/.pi/agent/sessions/
