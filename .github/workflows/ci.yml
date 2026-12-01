@@ -13,7 +13,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.x"
+          # Pin: ansible==13.* does not yet support the newest Python.
+          python-version: "3.13"
       - run: pip install pyyaml
       - name: validate manifest + profiles
         run: ./validate.py
@@ -27,7 +28,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.x"
+          # ansible-core/ansible 13.* targets <=3.13; 3.15 breaks its imports.
+          python-version: "3.13"
       - name: install ansible (includes ansible.posix)
         run: pip install -r ansible/requirements.txt pyyaml
       - name: syntax-check
