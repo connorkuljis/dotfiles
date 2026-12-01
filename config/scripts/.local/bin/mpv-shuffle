@@ -12,6 +12,7 @@ fd \
 	-e m4v \
 	-e gif \
 	-e webm \
+  -e mkv \
 	. \
 	"$@" \
 	| shuf \
