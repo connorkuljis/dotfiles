@@ -41,6 +41,16 @@
   when: distro_fzf_check.stat.exists
 # --- End legacy --------------------------------------------------------------
 
+- name: Remove stale Go tree before (re)install
+  ansible.builtin.file:
+    path: /usr/local/go
+    state: absent
+  when: >-
+    (go_check.rc | default(1)) == 0
+    and (go_version not in (go_check.stdout | default(''))
+         or (update_go | default(false) | bool))
+  become: true
+
 - name: Install or upgrade Go toolchain to {{ go_version }}
   ansible.builtin.unarchive:
     src: "https://go.dev/dl/go{{ go_version }}.linux-amd64.tar.gz"
@@ -49,6 +59,7 @@
   when: >-
     (go_check.rc | default(1)) != 0
     or go_version not in (go_check.stdout | default(''))
+    or (update_go | default(false) | bool)
   become: true
 
 # Canary: presence of the first go_tools binary implies the batch was run.

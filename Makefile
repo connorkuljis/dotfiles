@@ -14,7 +14,7 @@ ARGS ?=
 
 .PHONY: help validate list plan bootstrap all playbook common desktop local
 .PHONY: packages stow rust go node neovim herdr update-tools
-.PHONY: update-rust-tools update-npm-tools update-go-tools
+.PHONY: update-rust-tools update-npm-tools update-go-tools update-go
 
 help:
 	@echo "dotfiles -- portable config + Ansible IaC"
@@ -73,4 +73,7 @@ update-npm-tools:
 	$(ANSIBLE_PLAY) --tags node --extra-vars update_npm_tools=true
 update-go-tools:
 	$(ANSIBLE_PLAY) --tags go --extra-vars update_go_tools=true
+# Force a clean Go toolchain (re)install (removes /usr/local/go first).
+update-go:
+	$(ANSIBLE_PLAY) --tags go --extra-vars update_go=true
 update-tools: update-rust-tools update-npm-tools update-go-tools
